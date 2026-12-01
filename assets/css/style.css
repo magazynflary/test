@@ -297,10 +297,6 @@ a:hover {
 
 .site-nav a:hover,
 .site-nav a:focus-visible,
-.menu-toggle:hover,
-.menu-close:hover,
-.header-subscribe:hover,
-.header-subscribe:focus-visible,
 .theme-toggle:hover,
 .theme-toggle:focus-visible {
     color: var(--header-accent);
@@ -321,143 +317,6 @@ a:hover {
 
 .site-nav a:hover::after {
     transform: scaleX(1);
-}
-
-/* The menu is a popover (the Popover API: no JavaScript). On phones it opens
-   as a full-screen panel from the "Menu" button; everywhere else - wider
-   screens, and browsers without the API - it is an ordinary part of the
-   header, so the browser's popover styles are undone here. */
-.site-nav[popover] {
-    position: static;
-    inset: auto;
-    width: auto;
-    height: auto;
-    margin: 0;
-    margin-inline-start: auto;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    overflow: visible;
-}
-
-.menu-toggle,
-.menu-close,
-.header-subscribe {
-    display: none;
-}
-
-@supports selector(:popover-open) {
-    @media (width < 640px) {
-        .header-inner {
-            display: grid;
-            grid-template-columns: auto 1fr auto auto;
-            align-items: center;
-            gap: var(--space-3);
-            padding-inline: var(--space-4);
-        }
-
-        .site-logo {
-            justify-self: center;
-        }
-
-        .site-logo__img {
-            height: calc(1em + 2 * var(--space-2));
-            margin-block: calc(-1 * var(--space-2));
-        }
-
-        .menu-toggle,
-        .menu-close {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: var(--space-half);
-            padding: var(--space-1);
-            font: inherit;
-            font-family: var(--font-display);
-            font-size: var(--text-2xs);
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: var(--header-text);
-            background: none;
-            border: none;
-            cursor: pointer;
-        }
-
-        /* .header-inner: the general .theme-toggle rule comes later in this file. */
-        .header-inner .theme-toggle {
-            font-size: var(--text-2xs);
-        }
-
-        .header-subscribe {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: var(--space-half);
-            padding: var(--space-1);
-            font-family: var(--font-display);
-            font-size: var(--text-2xs);
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: var(--header-text);
-        }
-
-        .menu-toggle:focus-visible,
-        .menu-close:focus-visible,
-        .header-subscribe:focus-visible {
-            outline: 3px solid var(--focus);
-            outline-offset: 2px;
-        }
-
-        .site-nav:not(:popover-open) {
-            display: none;
-        }
-
-        .site-nav:popover-open {
-            position: fixed;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            max-width: none;
-            max-height: none;
-            margin: 0;
-            padding: var(--space-4) var(--space-6) var(--space-8);
-            background: var(--header-bg);
-            color: var(--header-text);
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-            gap: var(--space-1);
-            overflow-y: auto;
-        }
-
-        .site-nav:popover-open .menu-close {
-            align-self: flex-start;
-            margin-bottom: var(--space-4);
-        }
-
-        .site-nav:popover-open a {
-            flex-direction: row;
-            gap: var(--space-4);
-            font-size: var(--text-xl);
-            padding: var(--space-3) 0;
-            opacity: 1;
-        }
-
-        .site-nav:popover-open a::after {
-            display: none;
-        }
-
-        .site-nav:popover-open .nav-icon {
-            width: 1.5rem;
-            height: 1.5rem;
-        }
-
-        /* The page behind the open menu does not scroll. */
-        body:has(.site-nav:popover-open) {
-            overflow: hidden;
-        }
-    }
 }
 
 /* ============================================================
@@ -1565,6 +1424,7 @@ main {
     .site-nav {
         justify-content: flex-end;
         flex: none;
+        margin-inline-start: auto;
     }
 
     .site-nav a,
