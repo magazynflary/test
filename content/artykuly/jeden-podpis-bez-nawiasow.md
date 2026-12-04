@@ -1,6 +1,6 @@
 ---
 edition: 2026-2
-author: jadwiga-ostrowska
+author: [jadwiga-ostrowska]
 title: Jeden podpis, bez nawiasów
 date: 2026-03-12
 draft: false
