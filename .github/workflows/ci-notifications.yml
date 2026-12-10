@@ -1,9 +1,9 @@
 on:
   push:
     branches: [ "**" ]
-  # Failed site build after a push; hourly recordings runs stay silent.
+  # A failed "Seed and build the test site" run after a push.
   workflow_run:
-    workflows: [ "Deploy Hugo site to Pages" ]
+    workflows: [ "Seed and build the test site" ]
     types: [ completed ]
 
 permissions: {}

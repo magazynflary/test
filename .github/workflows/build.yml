@@ -1,0 +1,169 @@
+name: Seed and build the test site
+
+# The test site = the code of one branch of the source repository (named in
+# source-ref) + this repository's content-test/ and assets-test/ (the CMS
+# sandbox, seeded from that branch by tools/seed.py).
+#
+# Two jobs, so that code from the source branch never runs with write access:
+# - seed: contents: write; runs only this repository's own script, which reads
+#   the source with git and copies nothing but content-test/ and assets-test/;
+# - build: read-only plus Pages; checks out the source at the seeded sha,
+#   puts this repository's test content in place and runs the SOURCE's
+#   composite build action (.github/actions/site-build).
+# A commit pushed by GITHUB_TOKEN starts no new run, so seeding and building
+# happen in this one run.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Refresh content-test/ and assets-test/ from the source branch, discarding sandbox edits (they stay in the history)"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # The one source repository (also hard-coded in tools/seed.py).
+  SOURCE_REPOSITORY: magazynflary/prod
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.seed.outputs.commit }}
+      source-sha: ${{ steps.seed.outputs.source-sha }}
+    steps:
+      - name: Check out the sandbox
+        uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Seed from the source branch if the rule says so
+        id: seed
+        env:
+          REFRESH: ${{ inputs.refresh == true && '--refresh' || '' }}
+        run: python3 tools/seed.py $REFRESH --push origin --summary "$GITHUB_STEP_SUMMARY" --output "$GITHUB_OUTPUT"
+
+  build:
+    needs: seed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Check out the sandbox at the seeded commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.seed.outputs.commit }}
+          persist-credentials: false
+
+      - name: Check out the source at the seeded sha
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE_REPOSITORY }}
+          ref: ${{ needs.seed.outputs.source-sha }}
+          path: src
+          persist-credentials: false
+
+      # A source branch from before the shared build action cannot be built
+      # here: say so in one line instead of failing on a missing action. A CMS
+      # draft (cms/*) gets its own message: drafts are checked in the preview
+      # of the upcoming issue, and CMS branches must not be rebased. The ref
+      # comes from source-ref (the CMS can write it): only branch-name
+      # characters are kept, before the cms/ test and before printing, so it
+      # cannot inject a workflow command.
+      - name: The source has the shared build action
+        env:
+          SOURCE_SHA: ${{ needs.seed.outputs.source-sha }}
+        run: |
+          if [ ! -f src/.github/actions/site-build/action.yml ]; then
+            ref=$(head -n 1 source-ref | tr -cd 'A-Za-z0-9._/-')
+            case "$ref" in
+              cms/*)
+                echo "::error title=CMS draft without the shared build action::${ref}@${SOURCE_SHA:0:12} is a CMS draft opened before the shared build action. Drafts are checked in the preview of the upcoming issue, not here. Set source-ref back to master or to a code branch, and do not rebase CMS branches." ;;
+              *)
+                echo "::error title=No shared build action::${ref}@${SOURCE_SHA:0:12} has no .github/actions/site-build - merge master of ${SOURCE_REPOSITORY} into the branch or rebase it on master" ;;
+            esac
+            exit 1
+          fi
+
+      # Only regular files and directories go into the build (no symlinks
+      # or anything else, whoever put them into the sandbox).
+      - name: Use the sandbox's test content
+        run: |
+          bad=$(find content-test assets-test ! -type f ! -type d -print 2>/dev/null || true)
+          if [ -n "$bad" ]; then
+            echo "::error::content-test/ and assets-test/ may hold only regular files and directories; found:"
+            echo "$bad"
+            exit 1
+          fi
+          rm -rf src/content-test src/assets-test
+          for d in content-test assets-test; do
+            if [ -d "$d" ]; then cp -a "$d" "src/$d"; fi
+          done
+
+      # The Hugo version has one home: the first hugo-version: line of the
+      # source's deploy.yml (the same line the preview server reads).
+      - name: Hugo version of the source
+        id: hugo
+        run: |
+          python3 - src/.github/workflows/deploy.yml >> "$GITHUB_OUTPUT" <<'EOF'
+          # The preview server's rules (flary-preview-build.py, parse_hugo_version).
+          import re, sys
+          VALUE = re.compile(r"latest|[0-9]{1,4}(\.[0-9]{1,4}){0,3}")
+          text = open(sys.argv[1], encoding="utf-8", errors="replace").read()[:20000]
+          for line in text.splitlines():
+              if len(line) > 200:
+                  continue
+              line = line.strip()
+              if not line.startswith("hugo-version:"):
+                  continue
+              value = line[len("hugo-version:"):]
+              cuts = [i for i in (value.find(" #"), value.find("\t#")) if i >= 0]
+              value = (value[:min(cuts)] if cuts else value).strip()
+              if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                  value = value[1:-1]
+              if not VALUE.fullmatch(value):
+                  sys.exit(f"hugo-version {value!r} in the source's deploy.yml is not 'latest' or a version")
+              print(f"version={value}")
+              break
+          else:
+              sys.exit("no hugo-version: line in the source's deploy.yml")
+          EOF
+
+      - name: Build with the source's build action
+        uses: ./src/.github/actions/site-build
+        with:
+          site-dir: src
+          hugo-version: ${{ steps.hugo.outputs.version }}
+          # Always the test environment (config/test/ of the source), whatever
+          # the repository variables say.
+          environment: test
+          newsletter-url: ${{ vars.NEWSLETTER_URL }}
+          newsletter-list-uuid: ${{ vars.NEWSLETTER_LIST_UUID }}
+          podcast-episodes-url: ${{ vars.PODCAST_EPISODES_URL || 'https://audio.magazynflary.pl/episodes.json' }}
+          podcast-feed-url: ${{ vars.PODCAST_FEED_URL || 'https://audio.magazynflary.pl/podcast.xml' }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
